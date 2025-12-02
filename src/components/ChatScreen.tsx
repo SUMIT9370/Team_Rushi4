@@ -1,3 +1,4 @@
+
 'use client';
 import { useState, useRef, useEffect } from 'react';
 import { Mic, Send } from 'lucide-react';
@@ -101,7 +102,11 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
           timestamp: h.timestamp ? new Date(h.timestamp.seconds * 1000).toISOString() : undefined,
       }));
 
-      const plainFamilyMembers = familyMembers?.map(f => ({ ...f }));
+      const plainFamilyMembers = familyMembers?.map(f => ({ 
+        ...f,
+        // @ts-ignore
+        createdAt: f.createdAt ? new Date(f.createdAt.seconds * 1000).toISOString() : undefined,
+      }));
 
 
       const response = await mitramChat({
