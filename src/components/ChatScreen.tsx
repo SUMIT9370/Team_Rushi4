@@ -55,19 +55,18 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
     const messageText = text || inputValue.trim();
     if (!messageText) return;
 
-    const newMessages: ChatMessage[] = [
-      ...messages,
-      { role: 'user', content: messageText },
-    ];
+    const userMessage: ChatMessage = { role: 'user', content: messageText };
+    const newMessages: ChatMessage[] = [...messages, userMessage];
+    
     setMessages(newMessages);
     setInputValue('');
     setIsTyping(true);
 
     try {
-      // Pass the previous messages as history
+      // Pass the complete history including the new user message
       const response = await mitramChat({
-        history: messages,
-        message: messageText,
+        history: messages, // Pass the previous messages as history
+        message: messageText, // Pass the new message
       });
 
       setMessages([...newMessages, { role: 'model', content: response }]);
