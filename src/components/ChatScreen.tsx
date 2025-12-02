@@ -7,9 +7,11 @@ import { Input } from './ui/input';
 import { Screen } from '../app/page';
 import type { User } from '@/firebase/auth/use-user';
 import { mitramChat } from '@/ai/flows/mitram-chat-flow';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
 
 interface ChatMessage {
-  role: 'user' | 'model';
+  role: 'user' | 'model' | 'tool';
   content: string;
 }
 
@@ -20,10 +22,9 @@ interface ChatScreenProps {
 
 const suggestions = [
   'Check my reminders',
-  'How do I log my health vitals?',
-  'Call my family',
   'What is my health summary?',
-  'Set a new reminder for my medicine',
+  'List my family members',
+  'How do I log my health vitals?',
 ];
 
 export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
@@ -31,6 +32,32 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const db = useFirestore();
+
+  // Fetch all user data to provide context to the AI
+  const remindersQuery = useMemoFirebase(() => {
+    if (!db || !user) return null;
+    return query(
+      collection(db, 'users', user.uid, 'reminders'),
+      orderBy('time')
+    );
+  }, [db, user]);
+  const { data: reminders } = useCollection(remindersQuery);
+
+  const healthRecordsQuery = useMemoFirebase(() => {
+    if (!db || !user) return null;
+    return query(
+      collection(db, 'users', user.uid, 'healthRecords'),
+      orderBy('timestamp', 'desc')
+    );
+  }, [db, user]);
+  const { data: healthRecords } = useCollection(healthRecordsQuery);
+
+  const familyMembersQuery = useMemoFirebase(() => {
+    if (!db || !user) return null;
+    return collection(db, 'users', user.uid, 'familyMembers');
+  }, [db, user]);
+  const { data: familyMembers } = useCollection(familyMembersQuery);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -57,16 +84,20 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
 
     const userMessage: ChatMessage = { role: 'user', content: messageText };
     const newMessages: ChatMessage[] = [...messages, userMessage];
-    
+
     setMessages(newMessages);
     setInputValue('');
     setIsTyping(true);
 
     try {
-      // Pass the complete history including the new user message
       const response = await mitramChat({
-        history: messages, // Pass the previous messages as history
-        message: messageText, // Pass the new message
+        history: messages,
+        message: messageText,
+        uid: user.uid, // Pass UID for tools
+        // Pass current data as context
+        reminders: reminders || [],
+        healthRecords: healthRecords || [],
+        familyMembers: familyMembers || [],
       });
 
       setMessages([...newMessages, { role: 'model', content: response }]);
@@ -90,30 +121,32 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
       {/* Messages */}
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-6">
-          {messages.map((message, index) => (
-            <div
-              key={index}
-              className={`flex items-end gap-2 ${
-                message.role === 'user' ? 'justify-end' : 'justify-start'
-              }`}
-            >
+          {messages.map((message, index) =>
+            message.role === 'tool' ? null : ( // Do not render tool messages
               <div
-                className={`max-w-[85%] ${
-                  message.role === 'user' ? 'order-2' : 'order-1'
+                key={index}
+                className={`flex items-end gap-2 ${
+                  message.role === 'user' ? 'justify-end' : 'justify-start'
                 }`}
               >
-                <Card
-                  className={`p-3 md:p-4 shadow-sm ${
-                    message.role === 'user'
-                      ? 'bg-primary text-primary-foreground rounded-br-none'
-                      : 'bg-card/60 text-card-foreground rounded-bl-none'
+                <div
+                  className={`max-w-[85%] ${
+                    message.role === 'user' ? 'order-2' : 'order-1'
                   }`}
                 >
-                  <p className="text-base leading-relaxed">{message.content}</p>
-                </Card>
+                  <Card
+                    className={`p-3 md:p-4 shadow-sm ${
+                      message.role === 'user'
+                        ? 'bg-primary text-primary-foreground rounded-br-none'
+                        : 'bg-card/60 text-card-foreground rounded-bl-none'
+                    }`}
+                  >
+                    <p className="text-base leading-relaxed">{message.content}</p>
+                  </Card>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          )}
 
           {/* Typing Indicator */}
           {isTyping && (
@@ -145,19 +178,19 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
       <div className="bg-background/80 backdrop-blur-sm border-t sticky bottom-0">
         <div className="max-w-4xl mx-auto p-2 sm:p-4 space-y-3">
           {!isTyping && messages.length <= 2 && (
-             <div className="flex flex-wrap items-center justify-center gap-2 px-2">
-                {suggestions.map((suggestion, index) => (
-                  <Button
-                    key={index}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleSend(suggestion)}
-                    className="rounded-full"
-                  >
-                    {suggestion}
-                  </Button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 px-2">
+              {suggestions.map((suggestion, index) => (
+                <Button
+                  key={index}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSend(suggestion)}
+                  className="rounded-full"
+                >
+                  {suggestion}
+                </Button>
+              ))}
+            </div>
           )}
           <div className="flex items-center gap-2">
             <Button

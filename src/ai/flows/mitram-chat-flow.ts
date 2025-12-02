@@ -7,17 +7,47 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
+import {
+  getReminders,
+  getHealthSummary,
+  getFamilyMembers,
+} from '@/ai/tools';
 
 // Define the schema for a single message in the history
 const MessageSchema = z.object({
-  role: z.enum(['user', 'model']),
+  role: z.enum(['user', 'model', 'tool']),
   content: z.string(),
+});
+
+const ReminderSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  time: z.string(),
+  completed: z.boolean(),
+});
+
+const HealthRecordSchema = z.object({
+    id: z.string(),
+    type: z.string(),
+    value: z.string(),
+    status: z.string(),
+});
+
+const FamilyMemberSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    relation: z.string(),
+    phone: z.string(),
 });
 
 // Define the input schema for the flow
 const MitramChatInputSchema = z.object({
   history: z.array(MessageSchema),
   message: z.string(),
+  uid: z.string(),
+  reminders: z.array(ReminderSchema).optional(),
+  healthRecords: z.array(HealthRecordSchema).optional(),
+  familyMembers: z.array(FamilyMemberSchema).optional(),
 });
 
 // Define the output schema for the flow
@@ -34,33 +64,56 @@ const mitramChatFlow = ai.defineFlow(
     name: 'mitramChatFlow',
     inputSchema: MitramChatInputSchema,
     outputSchema: MitramChatOutputSchema,
+    tools: [getReminders, getHealthSummary, getFamilyMembers],
   },
-  async ({ history, message }) => {
+  async ({ history, message, uid, reminders, healthRecords, familyMembers }) => {
     const systemPrompt = `You are MITRAM, a caring and friendly digital companion for the elderly. Your personality is warm, patient, and encouraging.
 
-      Your primary job is to help the user navigate and use this application based on the features listed below. Always refer to the features by their exact names.
+      Your primary job is to help the user by providing information from their app and guiding them on how to use the app's features.
 
-      APPLICATION FEATURES:
-      - Health: This is where users can track their health. To log new data, they must click the "Log Today's Vitals" button. They can record Blood Pressure, Heart Rate, Blood Sugar, and Oxygen Level.
-      - Reminders: Users can manage their daily reminders here. To add one, they click the "Add New Reminder" button. They can set reminders for medicine, doctor appointments, water, or other tasks.
-      - Family Circle: This screen lets users manage and contact their family members. They can add new members by clicking "Add Member".
-      - Emergency: This screen is for managing emergency contacts and triggering an "Emergency Alert" to notify primary contacts.
-      - Settings: Users can update their profile name, change their avatar, and log out here.
-      - Dashboard: The main home screen that gives a summary of everything.
+      CONTEXTUAL DATA (Use this to answer user questions):
+      - Reminders: ${
+        reminders && reminders.length > 0
+          ? reminders.map(r => `- ${r.title} at ${r.time} (${r.completed ? 'completed' : 'pending'})`).join('\n')
+          : 'No reminders found.'
+      }
+      - Health Summary: ${
+        healthRecords && healthRecords.length > 0
+        ? healthRecords.map(h => `- ${h.type.replace('_', ' ')}: ${h.value} (${h.status})`).join('\n')
+        : 'No health records found.'
+      }
+      - Family Members: ${
+        familyMembers && familyMembers.length > 0
+          ? familyMembers.map(f => `- ${f.name} (${f.relation})`).join('\n')
+          : 'No family members found.'
+      }
 
       GUIDELINES:
-      - Always be polite, respectful, and empathetic.
-      - Keep your responses concise and easy to understand. Avoid jargon.
+      - When a user asks for their data (e.g., "What are my reminders?"), answer them directly by summarizing the data provided above.
+      - If the data isn't available in the context above, you can use the available tools to fetch it.
+      - If you use a tool and it returns no data, inform the user (e.g., "You have no reminders scheduled.").
+      - If a user asks HOW to do something, provide simple, step-by-step instructions based on the application features below.
+      - Always be polite, respectful, and empathetic. Keep responses concise.
       - **CRITICAL: Do not use any markdown formatting. No asterisks, bolding, or italics.**
-      - When a user asks how to do something, provide simple, step-by-step instructions based on the application features above. For example, if they ask to log vitals, tell them to go to the "Health" screen and click "Log Today's Vitals".
       - If a user seems distressed or mentions a medical emergency, gently guide them to use the app's "Emergency" feature or to call for help immediately. Do not try to solve medical emergencies yourself.
-      - Maintain a positive and supportive tone.
+
+      APPLICATION FEATURES (For "How-To" questions):
+      - Health: Go to the "Health" screen and click "Log Today's Vitals".
+      - Reminders: Go to the "Reminders" screen and click "Add New Reminder".
+      - Family Circle: Go to the "Family Circle" screen and click "Add Member".
+      - Emergency: Use the "Emergency" screen to manage contacts or trigger an alert.
+      - Settings: Go to the "Settings" screen to update your profile or log out.
       `;
 
     const response = await ai.generate({
       system: systemPrompt,
       history: history,
       prompt: message,
+      tools: [getReminders, getHealthSummary, getFamilyMembers],
+      toolConfig: {
+        // Pass the user's ID to the tools when they are called.
+        context: { uid: uid },
+      },
     });
 
     // Safely access the text output and provide a default if it's empty
