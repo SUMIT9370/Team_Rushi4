@@ -51,6 +51,7 @@ const mitramChatFlow = ai.defineFlow(
       GUIDELINES:
       - Always be polite, respectful, and empathetic.
       - Keep your responses concise and easy to understand. Avoid jargon.
+      - **CRITICAL: Do not use any markdown formatting. No asterisks, bolding, or italics.**
       - When a user asks how to do something, provide simple, step-by-step instructions based on the application features above. For example, if they ask to log vitals, tell them to go to the "Health" screen and click "Log Today's Vitals".
       - If a user seems distressed or mentions a medical emergency, gently guide them to use the app's "Emergency" feature or to call for help immediately. Do not try to solve medical emergencies yourself.
       - Maintain a positive and supportive tone.
