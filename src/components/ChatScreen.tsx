@@ -21,10 +21,10 @@ interface ChatScreenProps {
 }
 
 const suggestions = [
-  'Check my reminders',
-  'What is my health summary?',
-  'List my family members',
-  'How do I log my health vitals?',
+  'What are my reminders for today?',
+  'Give me my latest health summary.',
+  'Who is in my family circle?',
+  'How do I add a new reminder?',
 ];
 
 export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
@@ -90,14 +90,27 @@ export function ChatScreen({ onNavigate, user }: ChatScreenProps) {
     setIsTyping(true);
 
     try {
+      // Manually convert complex objects to plain objects
+      const plainReminders = reminders?.map(r => ({
+        ...r,
+        createdAt: r.createdAt ? new Date(r.createdAt.seconds * 1000).toISOString() : undefined,
+      }));
+
+      const plainHealthRecords = healthRecords?.map(h => ({
+          ...h,
+          timestamp: h.timestamp ? new Date(h.timestamp.seconds * 1000).toISOString() : undefined,
+      }));
+
+      const plainFamilyMembers = familyMembers?.map(f => ({ ...f }));
+
+
       const response = await mitramChat({
         history: messages,
         message: messageText,
-        uid: user.uid, // Pass UID for tools
-        // Pass current data as context
-        reminders: reminders || [],
-        healthRecords: healthRecords || [],
-        familyMembers: familyMembers || [],
+        uid: user.uid,
+        reminders: plainReminders || [],
+        healthRecords: plainHealthRecords || [],
+        familyMembers: plainFamilyMembers || [],
       });
 
       setMessages([...newMessages, { role: 'model', content: response }]);

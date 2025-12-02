@@ -24,6 +24,7 @@ const ReminderSchema = z.object({
   title: z.string(),
   time: z.string(),
   completed: z.boolean(),
+  createdAt: z.string().optional(),
 });
 
 const HealthRecordSchema = z.object({
@@ -31,6 +32,7 @@ const HealthRecordSchema = z.object({
     type: z.string(),
     value: z.string(),
     status: z.string(),
+    timestamp: z.string().optional(),
 });
 
 const FamilyMemberSchema = z.object({
@@ -98,6 +100,7 @@ const mitramChatFlow = ai.defineFlow(
       - If a user seems distressed or mentions a medical emergency, gently guide them to use the app's "Emergency" feature or to call for help immediately. Do not try to solve medical emergencies yourself.
 
       APPLICATION FEATURES (For "How-To" questions):
+      - Dashboard: The main home screen.
       - Health: Go to the "Health" screen and click "Log Today's Vitals".
       - Reminders: Go to the "Reminders" screen and click "Add New Reminder".
       - Family Circle: Go to the "Family Circle" screen and click "Add Member".
